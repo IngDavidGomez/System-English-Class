@@ -1,0 +1,371 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  ADMIN
+  TEACHER
+  STUDENT
+  PARENT
+}
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+enum GroupLevel {
+  A1
+  A2
+  B1
+  B2
+  C1
+}
+enum GroupStatus {
+  ACTIVE
+  INACTIVE
+  FINISHED
+}
+enum EnrollmentStatus {
+  ACTIVE
+  INACTIVE
+  COMPLETED
+}
+enum MaterialCategory {
+  GRAMMAR
+  VOCABULARY
+  LISTENING
+  SPEAKING
+  READING
+  WRITING
+  HOMEWORK
+  EXAM_PREPARATION
+}
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+enum SubmissionStatus {
+  PENDING
+  SUBMITTED
+  LATE
+  REVIEWED
+  GRADED
+  MISSING
+}
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+enum MeetingType {
+  GROUP
+  INDIVIDUAL
+}
+enum MeetingStatus {
+  SCHEDULED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+enum NotificationType {
+  ASSIGNMENT
+  MATERIAL
+  GRADE
+  MEETING
+  SCHEDULE
+  MESSAGE
+  SYSTEM
+}
+enum EventType {
+  CLASS
+  ASSIGNMENT
+  EXAM
+  MEETING
+  REMINDER
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        RoleName @unique
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+}
+
+model User {
+  id                String       @id @default(uuid())
+  firstName         String
+  lastName          String
+  email             String       @unique
+  passwordHash      String
+  phone             String?
+  profileImage      String?
+  status            UserStatus   @default(ACTIVE)
+  roleId            String
+  role              Role         @relation(fields: [roleId], references: [id])
+  refreshTokenHash  String?
+  resetTokenHash    String?
+  resetTokenExpires DateTime?
+  taughtGroups      Group[]      @relation("GroupTeacher")
+  enrollments       Enrollment[]
+  uploadedMaterials Material[]   @relation("MaterialUploader")
+  assignments       Assignment[] @relation("AssignmentTeacher")
+  submissions       Submission[] @relation("StudentSubmissions")
+  attendance        Attendance[] @relation("StudentAttendance")
+  registeredAttendance Attendance[] @relation("AttendanceRegistrar")
+  grades            Grade[]      @relation("StudentGrades")
+  meetingsHosted    Meeting[]    @relation("MeetingTeacher")
+  individualMeetings Meeting[]   @relation("MeetingStudent")
+  notifications     Notification[]
+  sentMessages      Message[]    @relation("SentMessages")
+  receivedMessages  Message[]    @relation("ReceivedMessages")
+  calendarEvents    CalendarEvent[]
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  @@index([roleId, status])
+}
+
+model Group {
+  id          String      @id @default(uuid())
+  name        String
+  level       GroupLevel
+  description String?
+  schedule    Json
+  startDate   DateTime
+  endDate     DateTime?
+  teacherId   String
+  teacher     User        @relation("GroupTeacher", fields: [teacherId], references: [id])
+  status      GroupStatus @default(ACTIVE)
+  enrollments Enrollment[]
+  materials   Material[]
+  assignments AssignmentGroup[]
+  attendanceSessions AttendanceSession[]
+  grades      Grade[]
+  meetings    Meeting[]
+  messages    Message[]
+  events      CalendarEvent[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([teacherId, status])
+}
+
+model Enrollment {
+  id             String           @id @default(uuid())
+  groupId        String
+  studentId      String
+  group          Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student        User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  enrollmentDate DateTime         @default(now())
+  status         EnrollmentStatus @default(ACTIVE)
+  @@unique([groupId, studentId])
+  @@index([studentId, status])
+}
+
+model Material {
+  id            String           @id @default(uuid())
+  title         String
+  description   String?
+  fileUrl       String?
+  externalUrl   String?
+  mimeType      String?
+  size          Int?
+  category      MaterialCategory
+  isRequired    Boolean          @default(false)
+  groupId       String
+  group         Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  uploadedById  String
+  uploadedBy    User             @relation("MaterialUploader", fields: [uploadedById], references: [id])
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  @@index([groupId, category])
+}
+
+model Assignment {
+  id                  String           @id @default(uuid())
+  title               String
+  description         String?
+  instructions        String
+  attachmentUrl       String?
+  teacherId           String
+  teacher             User             @relation("AssignmentTeacher", fields: [teacherId], references: [id])
+  dueDate              DateTime
+  maxScore             Decimal          @db.Decimal(7, 2)
+  allowLateSubmission Boolean           @default(false)
+  status               AssignmentStatus @default(DRAFT)
+  groups               AssignmentGroup[]
+  submissions          Submission[]
+  grades                Grade[]
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  @@index([teacherId, status, dueDate])
+}
+
+model AssignmentGroup {
+  assignmentId String
+  groupId      String
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  group        Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  @@id([assignmentId, groupId])
+}
+
+model Submission {
+  id           String           @id @default(uuid())
+  assignmentId String
+  assignment   Assignment       @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User             @relation("StudentSubmissions", fields: [studentId], references: [id])
+  fileUrl      String?
+  comments     String?
+  submittedAt  DateTime?
+  status       SubmissionStatus @default(PENDING)
+  score        Decimal?         @db.Decimal(7, 2)
+  feedback     String?
+  reviewedAt   DateTime?
+  grades       Grade[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  @@unique([assignmentId, studentId])
+  @@index([studentId, status])
+}
+
+model AttendanceSession {
+  id          String       @id @default(uuid())
+  groupId     String
+  group       Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  classDate   DateTime
+  topic       String?
+  records     Attendance[]
+  createdAt   DateTime     @default(now())
+  @@unique([groupId, classDate])
+}
+
+model Attendance {
+  id             String             @id @default(uuid())
+  sessionId      String
+  session        AttendanceSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User               @relation("StudentAttendance", fields: [studentId], references: [id])
+  status         AttendanceStatus
+  observation    String?
+  registeredById String
+  registeredBy   User               @relation("AttendanceRegistrar", fields: [registeredById], references: [id])
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  @@unique([sessionId, studentId])
+}
+
+model GradeCategory {
+  id        String   @id @default(uuid())
+  name      String
+  weight    Decimal  @db.Decimal(5, 2)
+  grades    Grade[]
+  createdAt DateTime @default(now())
+}
+
+model Grade {
+  id           String        @id @default(uuid())
+  studentId    String
+  student      User          @relation("StudentGrades", fields: [studentId], references: [id])
+  groupId      String
+  group        Group         @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  assignmentId String?
+  assignment   Assignment?   @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  submissionId String?
+  submission   Submission?   @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  categoryId   String
+  category     GradeCategory @relation(fields: [categoryId], references: [id])
+  title        String
+  score        Decimal       @db.Decimal(7, 2)
+  maxScore     Decimal       @db.Decimal(7, 2)
+  feedback     String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  @@index([studentId, groupId])
+}
+
+model Meeting {
+  id          String        @id @default(uuid())
+  title       String
+  description String?
+  groupId     String?
+  group       Group?        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  teacherId   String
+  teacher     User          @relation("MeetingTeacher", fields: [teacherId], references: [id])
+  studentId   String?
+  student     User?         @relation("MeetingStudent", fields: [studentId], references: [id])
+  meetingType MeetingType
+  provider    String        @default("jitsi")
+  roomName    String        @unique
+  meetingUrl  String
+  scheduledAt DateTime
+  durationMin Int           @default(60)
+  status      MeetingStatus @default(SCHEDULED)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  @@index([scheduledAt, status])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      NotificationType
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  @@index([userId, isRead, createdAt])
+}
+
+model Message {
+  id            String   @id @default(uuid())
+  senderId      String
+  sender        User     @relation("SentMessages", fields: [senderId], references: [id])
+  receiverId    String?
+  receiver      User?    @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  groupId       String?
+  group         Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  content       String
+  attachmentUrl String?
+  createdAt     DateTime @default(now())
+  readAt        DateTime?
+  @@index([receiverId, readAt])
+  @@index([groupId, createdAt])
+}
+
+model CalendarEvent {
+  id          String    @id @default(uuid())
+  title       String
+  description String?
+  eventType   EventType
+  groupId     String?
+  group       Group?    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate   DateTime
+  endDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  @@index([startDate, eventType])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  action     String
+  entity     String
+  entityId   String?
+  ipAddress  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

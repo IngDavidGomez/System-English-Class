@@ -1,0 +1,12 @@
+import { useState, type FormEvent } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { ArrowRight, BookOpen, Eye, EyeOff } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+export function LoginPage() {
+  const { user, login } = useAuth(); const navigate = useNavigate(); const [show, setShow] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  if (user) return <Navigate to="/" replace />;
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setBusy(true); setError(''); const data = new FormData(event.currentTarget); try { await login(String(data.get('email')), String(data.get('password'))); navigate('/'); } catch { setError('Correo o contraseña incorrectos.'); } finally { setBusy(false); } }
+  return <div className="login-page"><section className="login-visual"><div className="login-brand"><span className="brand-mark">E</span> English Class</div><div className="visual-copy"><span className="eyebrow light">APRENDE. PRACTICA. AVANZA.</span><h1>Tu inglés,<br/>un paso más cerca.</h1><p>Clases, materiales y progreso en un solo lugar.</p><div className="lesson-card"><div className="lesson-icon"><BookOpen/></div><div><small>PRÓXIMA CLASE</small><strong>Conversation Practice</strong><span>Hoy · 6:00 p. m.</span></div></div></div><div className="orb orb-one"/><div className="orb orb-two"/></section>
+    <section className="login-form-wrap"><form className="login-form" onSubmit={submit}><span className="eyebrow">BIENVENIDO DE NUEVO</span><h2>Inicia sesión</h2><p className="muted">Ingresa tus datos para continuar aprendiendo.</p><label>Correo electrónico<input name="email" type="email" placeholder="tu@email.com" required autoComplete="email" /></label><label>Contraseña<div className="password-field"><input name="password" type={show ? 'text' : 'password'} placeholder="Tu contraseña" required autoComplete="current-password"/><button type="button" onClick={() => setShow(!show)}>{show ? <EyeOff/> : <Eye/>}</button></div></label><div className="form-row"><label className="check"><input type="checkbox"/> Recordarme</label><a href="#">¿Olvidaste tu contraseña?</a></div>{error && <div className="form-error">{error}</div>}<button className="primary-button" disabled={busy}>{busy ? 'Ingresando…' : <>Ingresar <ArrowRight size={18}/></>}</button><p className="support">¿Necesitas ayuda? <a href="mailto:soporte@example.com">Contacta a tu profesor</a></p></form></section>
+  </div>;
+}
